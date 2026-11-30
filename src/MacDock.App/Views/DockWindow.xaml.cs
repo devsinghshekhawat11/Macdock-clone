@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using MacDock.App.Converters;
+using MacDock.App.Shell;
 using MacDock.Core.Dock;
 using MacDock.Interop;
 
@@ -27,8 +28,9 @@ public partial class DockWindow : Window
     private readonly Stopwatch _clock = new();
     private bool _animating;
 
-    public DockWindow(DockViewModel vm, IIconProvider icons)
+    public DockWindow(DockViewModel vm, IIconProvider icons, TaskbarOwnership taskbar)
     {
+        _taskbar = taskbar;
         // Must exist before InitializeComponent resolves {StaticResource TargetToIcon}.
         Resources.Add("TargetToIcon", new TargetToIconConverter(icons));
         Resources.Add("BoolToVisibility", new BooleanToVisibilityConverter());
@@ -44,13 +46,16 @@ public partial class DockWindow : Window
         {
             if (e.PropertyName == nameof(SystemParameters.WorkArea)) PlaceOnScreen();
         };
+        InitAutoHide();
         PlaceOnScreen();
     }
 
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
-        WindowStyles.MakeShellSurface(new WindowInteropHelper(this).Handle);
+        var hwnd = new WindowInteropHelper(this).Handle;
+        WindowStyles.MakeShellSurface(hwnd);
+        InitShell(hwnd);
     }
 
     protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
@@ -60,14 +65,15 @@ public partial class DockWindow : Window
     }
 
     /// <summary>
-    /// Sizes the window once to the fully magnified bounds and pins it to the bottom-center of the
-    /// primary work area. The work area is read in physical pixels and converted with this window's
-    /// current DPI, so it stays correct when display scaling changes while the dock is running.
+    /// Sizes the window once to the fully magnified bounds and pins it to the bottom-center of the primary
+    /// monitor. When the dock replaces the taskbar it reserves its own strip as an app bar, so it sits on the
+    /// monitor's bottom edge (the work area would exclude that strip); otherwise it sits above the taskbar.
+    /// Geometry is read in physical pixels and converted with this window's current DPI.
     /// </summary>
     private void PlaceOnScreen()
     {
         DpiScale dpi = VisualTreeHelper.GetDpi(this);
-        Rect px = MonitorInfo.PrimaryWorkAreaPixels();
+        Rect px = _taskbar.IsActive ? MonitorInfo.PrimaryMonitorPixels() : MonitorInfo.PrimaryWorkAreaPixels();
         var area = new Rect(px.X / dpi.DpiScaleX, px.Y / dpi.DpiScaleY, px.Width / dpi.DpiScaleX, px.Height / dpi.DpiScaleY);
         Width = Math.Min(_vm.MaxWindowWidth + SideChrome, area.Width);
         Height = _vm.Options.IconSize * _vm.Options.MaxScale + BottomChrome + BounceHeadroom;
@@ -77,6 +83,7 @@ public partial class DockWindow : Window
 
     private void OnDockMouseMove(object sender, MouseEventArgs e)
     {
+        SetPointerOverDock(true);
         HoverZone.Background = HoverZoneBrush;
         _vm.UpdateCursor(e.GetPosition(Root).X);
         StartAnimating();
@@ -84,6 +91,7 @@ public partial class DockWindow : Window
 
     private void OnDockMouseLeave(object sender, MouseEventArgs e)
     {
+        SetPointerOverDock(false);
         HoverZone.Background = null;
         _vm.UpdateCursor(null);
         StartAnimating();
@@ -169,6 +177,8 @@ public partial class DockWindow : Window
     }
 
     private void OnQuitClick(object sender, RoutedEventArgs e) => Application.Current.Shutdown();
+
+    private readonly TaskbarOwnership _taskbar;
 
     private static Brush CreateHoverZoneBrush()
     {

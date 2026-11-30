@@ -10,6 +10,8 @@
     <!-- No MacDock.exe: run as "dotnet MacDock.dll". Smart App Control blocks unsigned, locally built
          exes, but the Microsoft-signed dotnet host can load our IL-only assemblies. -->
     <UseAppHost>false</UseAppHost>
+    <!-- Program.Main handles the restore and watchdog modes before WPF starts. -->
+    <StartupObject>MacDock.App.Program</StartupObject>
   </PropertyGroup>
 
   <ItemGroup>

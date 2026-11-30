@@ -1,4 +1,5 @@
 using System.Windows;
+using MacDock.App.Shell;
 using MacDock.App.Views;
 using MacDock.Core.Config;
 using MacDock.Core.Dock;
@@ -19,6 +20,9 @@ public partial class App : Application
 
     private Mutex? _singleInstance;
     private IHost? _host;
+
+    // Static so the crash handler can reach it even if startup failed half-way.
+    private static TaskbarOwnership? s_taskbar;
 
     /// <summary>Where unhandled exceptions are written, since a WinExe has no console to show them.</summary>
     public static string CrashLogPath => Path.Combine(
@@ -43,25 +47,48 @@ public partial class App : Application
         builder.Services.AddSingleton<IIconProvider, ShellIconProvider>();
         builder.Services.AddSingleton<WindowTracker>();
         builder.Services.AddSingleton<IWindowService>(sp => sp.GetRequiredService<WindowTracker>());
+        builder.Services.AddSingleton<TaskbarOwnership>();
         builder.Services.AddSingleton<DockViewModel>();
         builder.Services.AddSingleton<DockWindow>();
         _host = builder.Build();
 
         EnsureConfigFileExists(_host.Services.GetRequiredService<IConfigStore>());
 
-        _host.Services.GetRequiredService<WindowTracker>().Start();
+        var settings = _host.Services.GetRequiredService<DockViewModel>().Settings;
+        s_taskbar = _host.Services.GetRequiredService<TaskbarOwnership>();
+        if (settings.ReplaceTaskbar) s_taskbar.Activate();
+        SessionEnding += (_, _) => s_taskbar?.Deactivate();
+        SyncStartAtLogin(settings.StartAtLogin);
+
+        var tracker = _host.Services.GetRequiredService<WindowTracker>();
+        tracker.Changed += (_, _) => s_taskbar?.EnforceHidden(); // Explorer sometimes re-shows the taskbar
+        tracker.Start();
         _host.Services.GetRequiredService<DockWindow>().Show();
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        s_taskbar?.Deactivate();
         _host?.Dispose();
         _singleInstance?.Dispose();
         base.OnExit(e);
     }
 
+    /// <summary>Keeps the login entry in sync with the setting (and with where MacDock now lives).</summary>
+    internal static void SyncStartAtLogin(bool enabled)
+    {
+        try
+        {
+            if (enabled) StartupRegistration.Enable(SelfLaunch.LoginCommand());
+            else StartupRegistration.Disable();
+        }
+        catch (UnauthorizedAccessException) { }
+        catch (System.Security.SecurityException) { }
+    }
+
     private static void ReportCrash(Exception? ex)
     {
+        s_taskbar?.Deactivate(); // never leave the user without a taskbar, even while the dialog is up
         string text = $"[{DateTime.Now:O}] {ex}{Environment.NewLine}";
         try
         {
