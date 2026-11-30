@@ -3,13 +3,18 @@
 An original macOS-style shell for Windows 11: a magnifying dock, and later a menu bar, Control
 Center and Dynamic Island, built with **C# / .NET 8 / WPF** and Win32 interop.
 
-> Status: **Milestone 2, running apps.** Every open app appears in the dock with a dot under it. The Windows
-> taskbar is still visible; replacing it comes in milestone 3.
+> Status: **Milestone 3, taskbar replacement.** The dock replaces the Windows taskbar while it runs: the taskbar
+> is hidden, windows extend under the floating dock (or, optionally, stop above it), the dock can auto-hide and
+> can start at login. Quitting
+> MacDock (or MacDock crashing, or being ended from Task Manager) always gives the taskbar back.
 
 **Using the dock**
 - **Click** an app: opens it if it isn't running, brings it to the front if it is, and minimizes it if it's already in front.
 - **Right-click** an app: Open / New window, Pin to Dock / Unpin from Dock, Quit.
 - **Drag** a pinned app left or right to reorder pins (saved to your config).
+- **Right-click the dock background**: Auto-hide dock, Keep windows above the dock (off by default: maximized
+  windows fill the whole screen and the dock floats over them), Start at login, Replace Windows taskbar (turn this off to get
+  the Windows taskbar and its tray icons back while MacDock keeps running), Quit MacDock.
 - Known limitation: Windows doesn't let a normal app minimize or close windows of apps running as administrator
   (e.g. Task Manager), so Quit and click-to-minimize do nothing for those.
 > Design: [`docs/superpowers/specs/2026-11-24-macdock-design.md`](docs/superpowers/specs/2026-11-24-macdock-design.md)
@@ -39,12 +44,28 @@ dotnet run --project src/MacDock.App -c Release
     { "Id": "code", "DisplayName": "VS Code", "Target": "C:\\Users\\you\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe" },
     { "Id": "edge", "DisplayName": "Edge", "Target": "msedge.exe" }
   ],
-  "Settings": { "IconSize": 48, "MaxScale": 1.8, "AutoHide": false }
+  "Settings": { "IconSize": 48, "MaxScale": 1.8, "AutoHide": false, "ReplaceTaskbar": true, "StartAtLogin": false }
 }
 ```
 
 `Target` can be a full exe path, a bare exe name found on `PATH`, or a `shell:AppsFolder\<AppUserModelID>` name
 (run `Get-StartApps` in PowerShell to list the IDs of Store apps).
+
+## If you're ever left without a taskbar
+
+MacDock is built so this shouldn't happen: it restores the taskbar on quit, on crash, at sign-out, and a small
+watchdog process (a second `dotnet.exe`, started separately so ending MacDock's process tree doesn't end it)
+restores it if MacDock is ended from Task Manager. MacDock never hides the taskbar unless that watchdog is running. If it still happens:
+
+1. Press **Win+R** and run
+   `dotnet "<repo>\src\MacDock.App\bin\Release\net8.0-windows\MacDock.dll" --restore`
+   (replace `<repo>` with the folder you cloned into), or
+2. Open **Settings → Personalization → Taskbar → Taskbar behaviors** and turn off
+   **Automatically hide the taskbar**, then sign out and back in.
+
+How it works: while MacDock owns the taskbar, `%APPDATA%\MacDock\taskbar-hidden.json` remembers whether your
+taskbar was set to auto-hide before. Every restore path ("give the taskbar back") reads that file, puts the
+taskbar back the way it was, and deletes the file, so running it twice is harmless.
 
 ## Architecture
 
@@ -76,6 +97,28 @@ dotnet test
 ```
 
 CI (GitHub Actions, `windows-latest`) builds and tests every push and PR.
+
+## Manual test checklist (milestone 3)
+
+- [ ] Start MacDock → the Windows taskbar disappears and the dock sits at the very bottom of the screen.
+- [ ] Maximize a window → it fills the whole screen, under the dock. Turn on "Keep windows above the dock" → it
+      stops just above the dock instead.
+- [ ] Magnification feels smooth at your display's refresh rate. To measure, run with `$env:MACDOCK_FPS=1` set in
+      PowerShell first: a readout in the top-left of the dock shows frames per second while icons move.
+- [ ] Quit MacDock from its menu → the taskbar comes back.
+- [ ] Start MacDock, then end it in Task Manager (Details tab → the `dotnet.exe` running MacDock, the one using more
+      memory) → the taskbar comes back within about a second.
+- [ ] Turn on taskbar auto-hide in Windows Settings first, start and quit MacDock → auto-hide is still on.
+- [ ] Right-click the dock background → Auto-hide dock → the dock slides away; touching the bottom edge brings it
+      back; it hides again about half a second after you leave it; it stays up while a menu is open.
+- [ ] Play a video fullscreen (or press F11 in a browser) → the dock hides, even if the pointer is over it.
+- [ ] Turn off "Replace Windows taskbar" → the Windows taskbar comes back right away; turn it on → hidden again.
+- [ ] Restart Explorer (Task Manager → Windows Explorer → Restart) → the taskbar stays hidden.
+- [ ] Turn on "Start at login", restart Windows → MacDock starts on its own (a console window may flash for a moment,
+      then disappears).
+- [ ] Rest the pointer on the very bottom pixel under the auto-hidden dock → it stays up.
+- [ ] Run the `--restore` command above while MacDock isn't running → nothing bad happens.
+- [ ] Task Manager shows ~0% CPU for MacDock while idle.
 
 ## Manual test checklist (milestone 2)
 

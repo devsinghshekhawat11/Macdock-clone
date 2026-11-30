@@ -16,7 +16,7 @@ public sealed partial class DockViewModel : ObservableObject
     private readonly IAppLauncher _launcher;
     private readonly IWindowService _windows;
     private readonly List<PinnedApp> _pins;
-    private readonly DockSettings _settings;
+    private DockSettings _settings;
     private IReadOnlyList<string> _unpinnedOrder = [];
     private double _containerWidth;
     private double[] _restCenters = [];
@@ -38,6 +38,16 @@ public sealed partial class DockViewModel : ObservableObject
     }
 
     public ObservableCollection<DockItemViewModel> Items { get; } = [];
+
+    /// <summary>Current settings. Change them through <see cref="UpdateSettings"/> so pins and settings are saved together.</summary>
+    public DockSettings Settings => _settings;
+
+    /// <summary>Saves new settings (keeping the pins). Size changes take effect after a restart.</summary>
+    public void UpdateSettings(DockSettings settings)
+    {
+        _settings = settings;
+        _store.Save(new DockConfig([.. _pins], _settings));
+    }
 
     public MagnificationOptions Options { get; }
 

@@ -319,6 +319,24 @@ public class DockViewModelTests
     }
 
     [Fact]
+    public void UpdateSettings_SavesAndKeepsPins()
+    {
+        var f = Create();
+        f.Vm.UpdateSettings(f.Vm.Settings with { AutoHide = true });
+        Assert.True(f.Store.Current.Settings.AutoHide);
+        Assert.Equal(3, f.Store.Current.Pins.Count);
+    }
+
+    [Fact]
+    public void PinChange_AfterSettingsChange_KeepsNewSettings()
+    {
+        var f = Create();
+        f.Vm.UpdateSettings(f.Vm.Settings with { StartAtLogin = true });
+        f.Vm.MovePin(0, 1);
+        Assert.True(f.Store.Current.Settings.StartAtLogin);
+    }
+
+    [Fact]
     public void IndexFromX_NearestCenter_Clamped()
     {
         var vm = Create().Vm;

@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using MacDock.App.Converters;
+using MacDock.App.Shell;
 using MacDock.Core.Dock;
 using MacDock.Interop;
 
@@ -26,9 +27,16 @@ public partial class DockWindow : Window
     private readonly DockViewModel _vm;
     private readonly Stopwatch _clock = new();
     private bool _animating;
+    private TimeSpan _lastRenderingTime;
 
-    public DockWindow(DockViewModel vm, IIconProvider icons)
+    // Optional frame-rate readout (MACDOCK_FPS=1): counts distinct rendered frames while animating.
+    private readonly bool _showFps = Environment.GetEnvironmentVariable("MACDOCK_FPS") == "1";
+    private readonly Stopwatch _fpsWindow = new();
+    private int _fpsFrames;
+
+    public DockWindow(DockViewModel vm, IIconProvider icons, TaskbarOwnership taskbar)
     {
+        _taskbar = taskbar;
         // Must exist before InitializeComponent resolves {StaticResource TargetToIcon}.
         Resources.Add("TargetToIcon", new TargetToIconConverter(icons));
         Resources.Add("BoolToVisibility", new BooleanToVisibilityConverter());
@@ -44,30 +52,34 @@ public partial class DockWindow : Window
         {
             if (e.PropertyName == nameof(SystemParameters.WorkArea)) PlaceOnScreen();
         };
+        InitAutoHide();
         PlaceOnScreen();
     }
 
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
-        WindowStyles.MakeShellSurface(new WindowInteropHelper(this).Handle);
+        var hwnd = new WindowInteropHelper(this).Handle;
+        WindowStyles.MakeShellSurface(hwnd);
+        InitShell(hwnd);
     }
 
     protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
     {
         base.OnDpiChanged(oldDpi, newDpi); // WPF moves the window to Windows' suggested rect…
-        PlaceOnScreen();                  // …then we re-pin it to the bottom-center at the new DPI.
+        ApplyShellState();                // …then we re-reserve the edge and re-pin the dock at the new DPI.
     }
 
     /// <summary>
-    /// Sizes the window once to the fully magnified bounds and pins it to the bottom-center of the
-    /// primary work area. The work area is read in physical pixels and converted with this window's
-    /// current DPI, so it stays correct when display scaling changes while the dock is running.
+    /// Sizes the window once to the fully magnified bounds and pins it to the bottom-center of the primary
+    /// monitor. When the dock replaces the taskbar it reserves its own strip as an app bar, so it sits on the
+    /// monitor's bottom edge (the work area would exclude that strip); otherwise it sits above the taskbar.
+    /// Geometry is read in physical pixels and converted with this window's current DPI.
     /// </summary>
     private void PlaceOnScreen()
     {
         DpiScale dpi = VisualTreeHelper.GetDpi(this);
-        Rect px = MonitorInfo.PrimaryWorkAreaPixels();
+        Rect px = _taskbar.IsActive ? MonitorInfo.PrimaryMonitorPixels() : MonitorInfo.PrimaryWorkAreaPixels();
         var area = new Rect(px.X / dpi.DpiScaleX, px.Y / dpi.DpiScaleY, px.Width / dpi.DpiScaleX, px.Height / dpi.DpiScaleY);
         Width = Math.Min(_vm.MaxWindowWidth + SideChrome, area.Width);
         Height = _vm.Options.IconSize * _vm.Options.MaxScale + BottomChrome + BounceHeadroom;
@@ -77,6 +89,7 @@ public partial class DockWindow : Window
 
     private void OnDockMouseMove(object sender, MouseEventArgs e)
     {
+        SetPointerOverDock(true);
         HoverZone.Background = HoverZoneBrush;
         _vm.UpdateCursor(e.GetPosition(Root).X);
         StartAnimating();
@@ -84,6 +97,7 @@ public partial class DockWindow : Window
 
     private void OnDockMouseLeave(object sender, MouseEventArgs e)
     {
+        SetPointerOverDock(false);
         HoverZone.Background = null;
         _vm.UpdateCursor(null);
         StartAnimating();
@@ -99,6 +113,14 @@ public partial class DockWindow : Window
 
     private void OnRendering(object? sender, EventArgs e)
     {
+        // WPF can raise Rendering more than once per frame; only step once per rendered frame.
+        if (e is RenderingEventArgs r)
+        {
+            if (r.RenderingTime == _lastRenderingTime) return;
+            _lastRenderingTime = r.RenderingTime;
+        }
+        if (_showFps) CountFrame();
+
         // Clamp so a long stall (e.g. resume from sleep) doesn't produce one huge jump.
         double dt = Math.Min(_clock.Elapsed.TotalSeconds, 0.1);
         _clock.Restart();
@@ -108,7 +130,20 @@ public partial class DockWindow : Window
             // Idle: unhook so the dock costs ~0% CPU when nothing is moving.
             CompositionTarget.Rendering -= OnRendering;
             _animating = false;
+            _fpsWindow.Reset(); // measure only while animating
+            _fpsFrames = 0;
         }
+    }
+
+    private void CountFrame()
+    {
+        if (!_fpsWindow.IsRunning) _fpsWindow.Start();
+        _fpsFrames++;
+        if (_fpsWindow.Elapsed.TotalSeconds < 0.5) return;
+        FpsText.Visibility = Visibility.Visible;
+        FpsText.Text = $"{_fpsFrames / _fpsWindow.Elapsed.TotalSeconds:0} fps (display {Display.PrimaryRefreshRate()} Hz)";
+        _fpsFrames = 0;
+        _fpsWindow.Restart();
     }
 
     // ---- Drag to reorder pins ---------------------------------------------------------
@@ -169,6 +204,8 @@ public partial class DockWindow : Window
     }
 
     private void OnQuitClick(object sender, RoutedEventArgs e) => Application.Current.Shutdown();
+
+    private readonly TaskbarOwnership _taskbar;
 
     private static Brush CreateHoverZoneBrush()
     {

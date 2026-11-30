@@ -15,6 +15,16 @@
     <!-- Fully transparent pixels of a layered window are click-through, so only the plate and
          icons catch the mouse; the headroom above them never blocks the apps underneath. -->
     <Grid x:Name="Root">
+        <!-- Auto-hide: a strip along the bottom edge, hit-testable (alpha 1) whenever auto-hide is on, so
+             touching the screen edge brings the dock back and a pointer resting below the plate keeps it up.
+             It is as tall as the dock's bottom margin and sits under the dock, so it never blocks the icons. -->
+        <Border x:Name="RevealStrip"
+                VerticalAlignment="Bottom"
+                Height="8"
+                Background="{x:Null}"
+                MouseEnter="OnRevealStripEnter"
+                MouseLeave="OnRevealStripLeave" />
+
         <Grid x:Name="DockArea"
               HorizontalAlignment="Center"
               VerticalAlignment="Bottom"
@@ -23,7 +33,12 @@
               MouseLeave="OnDockMouseLeave"
               PreviewMouseMove="OnDockPreviewMouseMove"
               PreviewMouseLeftButtonUp="OnDockMouseUp"
-              LostMouseCapture="OnDockLostCapture">
+              LostMouseCapture="OnDockLostCapture"
+              ContextMenuOpening="OnDockContextMenuOpening"
+              ContextMenuClosing="OnDockContextMenuClosing">
+            <Grid.RenderTransform>
+                <TranslateTransform x:Name="DockSlide" />
+            </Grid.RenderTransform>
 
             <!-- Invisible (alpha 1) hover zone, enabled only while hovering: lets the cursor travel
                  up over magnified icons without "leaving" the dock through the gaps between them. -->
@@ -37,7 +52,12 @@
                     BorderBrush="#55FFFFFF"
                     Background="#B3262629">
                 <Border.ContextMenu>
-                    <ContextMenu>
+                    <ContextMenu Opened="OnPlateMenuOpened">
+                        <MenuItem x:Name="AutoHideItem" Header="Auto-hide dock" IsCheckable="True" Click="OnAutoHideClick" />
+                        <MenuItem x:Name="ReserveSpaceItem" Header="Keep windows above the dock" IsCheckable="True" Click="OnReserveSpaceClick" />
+                        <MenuItem x:Name="ReplaceTaskbarItem" Header="Replace Windows taskbar" IsCheckable="True" Click="OnReplaceTaskbarClick" />
+                        <MenuItem x:Name="StartAtLoginItem" Header="Start at login" IsCheckable="True" Click="OnStartAtLoginClick" />
+                        <Separator />
                         <MenuItem Header="Quit MacDock" Click="OnQuitClick" />
                     </ContextMenu>
                 </Border.ContextMenu>
@@ -118,5 +138,17 @@
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
         </Grid>
+
+        <!-- Frame-rate readout for diagnosing smoothness; shown only when MACDOCK_FPS=1. -->
+        <TextBlock x:Name="FpsText"
+                   Visibility="Collapsed"
+                   IsHitTestVisible="False"
+                   HorizontalAlignment="Left"
+                   VerticalAlignment="Top"
+                   Padding="6,2"
+                   Foreground="White"
+                   Background="#CC000000"
+                   FontFamily="Consolas"
+                   FontSize="12" />
     </Grid>
 </Window>
