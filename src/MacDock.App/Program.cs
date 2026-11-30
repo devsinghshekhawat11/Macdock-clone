@@ -1,4 +1,5 @@
 using MacDock.Core.Shell;
+using MacDock.App.Shell;
 using MacDock.Interop;
 
 namespace MacDock.App;
@@ -24,12 +25,19 @@ public static class Program
                 Watchdog.Run(commandLine.WatchdogParentPid!.Value);
                 return 0;
 
+            case LaunchMode.SpawnWatchdog:
+                return Watchdog.Spawn(commandLine.WatchdogParentPid!.Value) ? 0 : 1;
+
             default:
+                ConsoleWindow.DetachIfOwned(); // started from the login entry: no console window
                 var app = new App();
                 app.InitializeComponent();
                 return app.Run();
         }
     }
 
-    internal static TaskbarGuard NewGuard() => new(new TaskbarController(), TaskbarGuard.DefaultMarkerPath);
+    internal static TaskbarGuard NewGuard() => NewGuard(new TaskbarController());
+
+    internal static TaskbarGuard NewGuard(TaskbarController taskbar) =>
+        new(taskbar, TaskbarGuard.DefaultMarkerPath, () => NamedLock.Acquire(NamedLock.TaskbarGuardName));
 }

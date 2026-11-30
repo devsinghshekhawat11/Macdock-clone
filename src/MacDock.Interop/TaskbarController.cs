@@ -1,4 +1,3 @@
-using System.Text;
 using MacDock.Core.Shell;
 using MacDock.Interop.Native;
 
@@ -9,6 +8,8 @@ public sealed class TaskbarController : ITaskbarController
 {
     private const string PrimaryClass = "Shell_TrayWnd";
     private const string SecondaryClass = "Shell_SecondaryTrayWnd";
+
+    public bool IsAvailable => User32.FindWindow(PrimaryClass, null) != IntPtr.Zero;
 
     public bool IsAutoHide
     {
@@ -46,15 +47,11 @@ public sealed class TaskbarController : ITaskbarController
     private static List<IntPtr> TaskbarWindows()
     {
         var result = new List<IntPtr>();
-        var className = new StringBuilder(64);
-        User32.EnumWindows((hwnd, _) =>
-        {
-            className.Clear();
-            User32.GetClassName(hwnd, className, className.Capacity);
-            string name = className.ToString();
-            if (name == PrimaryClass || name == SecondaryClass) result.Add(hwnd);
-            return true;
-        }, IntPtr.Zero);
+        IntPtr primary = User32.FindWindow(PrimaryClass, null);
+        if (primary != IntPtr.Zero) result.Add(primary);
+        // One Shell_SecondaryTrayWnd per extra monitor.
+        for (IntPtr hwnd = IntPtr.Zero; (hwnd = User32.FindWindowEx(IntPtr.Zero, hwnd, SecondaryClass, null)) != IntPtr.Zero;)
+            result.Add(hwnd);
         return result;
     }
 }

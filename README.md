@@ -52,7 +52,8 @@ dotnet run --project src/MacDock.App -c Release
 ## If you're ever left without a taskbar
 
 MacDock is built so this shouldn't happen: it restores the taskbar on quit, on crash, at sign-out, and a small
-watchdog process restores it if MacDock is ended from Task Manager. If it still happens:
+watchdog process (a second `dotnet.exe`, started separately so ending MacDock's process tree doesn't end it)
+restores it if MacDock is ended from Task Manager. MacDock never hides the taskbar unless that watchdog is running. If it still happens:
 
 1. Press **Win+R** and run
    `dotnet "<repo>\src\MacDock.App\bin\Release\net8.0-windows\MacDock.dll" --restore`
@@ -109,7 +110,9 @@ CI (GitHub Actions, `windows-latest`) builds and tests every push and PR.
 - [ ] Turn off "Replace Windows taskbar" → the Windows taskbar comes back right away; turn it on → hidden again.
 - [ ] Restart Explorer (Task Manager → Windows Explorer → Restart) → the taskbar stays hidden and maximized windows
       still stop above the dock.
-- [ ] Turn on "Start at login", restart Windows → MacDock starts on its own.
+- [ ] Turn on "Start at login", restart Windows → MacDock starts on its own (a console window may flash for a moment,
+      then disappears).
+- [ ] Rest the pointer on the very bottom pixel under the auto-hidden dock → it stays up.
 - [ ] Run the `--restore` command above while MacDock isn't running → nothing bad happens.
 - [ ] Task Manager shows ~0% CPU for MacDock while idle.
 

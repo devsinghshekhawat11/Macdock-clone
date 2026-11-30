@@ -16,7 +16,7 @@ namespace MacDock.App;
 /// </summary>
 public partial class App : Application
 {
-    private const string SingleInstanceMutexName = @"Local\MacDock.SingleInstance";
+    internal const string SingleInstanceMutexName = @"Local\MacDock.SingleInstance";
 
     private Mutex? _singleInstance;
     private IHost? _host;

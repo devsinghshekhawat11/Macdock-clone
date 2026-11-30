@@ -19,10 +19,15 @@ public abstract record AppBarNotification
 public sealed class AppBar(IntPtr hwnd, uint callbackMessage) : IDisposable
 {
     private bool _registered;
+    private RECT? _lastRect;
 
     public uint CallbackMessage => callbackMessage;
 
-    /// <summary>Reserves <paramref name="heightPx"/> physical pixels along the bottom edge.</summary>
+    /// <summary>
+    /// Reserves <paramref name="heightPx"/> physical pixels along the bottom edge. 0 keeps the app bar
+    /// registered (so fullscreen notifications still arrive) without taking any space. A call that wouldn't
+    /// change the rect does nothing, so position-change notifications can't bounce back and forth.
+    /// </summary>
     public void Reserve(int heightPx)
     {
         var data = AppBarNative.New(hwnd);
@@ -42,6 +47,8 @@ public sealed class AppBar(IntPtr hwnd, uint callbackMessage) : IDisposable
             Bottom = (int)monitor.Bottom,
             Top = (int)monitor.Bottom - heightPx,
         };
+        if (_lastRect is RECT last && last.Equals(data.rc)) return;
+        _lastRect = data.rc;
         // The shell may adjust the rect (e.g. for other app bars); then we fix the height and commit.
         AppBarNative.SHAppBarMessage(AppBarNative.ABM_QUERYPOS, ref data);
         data.rc.Top = data.rc.Bottom - heightPx;
@@ -55,6 +62,7 @@ public sealed class AppBar(IntPtr hwnd, uint callbackMessage) : IDisposable
         var data = AppBarNative.New(hwnd);
         AppBarNative.SHAppBarMessage(AppBarNative.ABM_REMOVE, ref data);
         _registered = false;
+        _lastRect = null;
     }
 
     public void Dispose() => Release();

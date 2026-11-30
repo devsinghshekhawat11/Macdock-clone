@@ -20,6 +20,8 @@ public partial class DockWindow
     private static readonly TimeSpan HideDelay = TimeSpan.FromSeconds(0.6);
     private static readonly Duration SlideDuration = TimeSpan.FromMilliseconds(200);
     private static readonly Brush RevealStripBrush = CreateHoverZoneBrush();
+    private const uint WM_ENDSESSION = 0x0016;
+    private const uint WM_DISPLAYCHANGE = 0x007E;
 
     private readonly Stopwatch _shellClock = Stopwatch.StartNew();
     private readonly DispatcherTimer _autoHideTimer = new() { IsEnabled = false };
@@ -45,9 +47,10 @@ public partial class DockWindow
     /// <summary>Brings app bar, placement and visibility in line with the current settings.</summary>
     private void ApplyShellState()
     {
+        // The app bar stays registered even when it reserves nothing: only registered app bars are told
+        // about fullscreen apps, which auto-hide needs most.
         bool reserve = _taskbar.IsActive && !_vm.Settings.AutoHide;
-        if (reserve) _appBar?.Reserve(PlateHeightPixels());
-        else _appBar?.Release();
+        _appBar?.Reserve(reserve ? PlateHeightPixels() : 0);
 
         PlaceOnScreen();
         EvaluateVisibility();
@@ -78,9 +81,21 @@ public partial class DockWindow
         }
         else if ((uint)msg == AppBar.TaskbarCreatedMessage)
         {
-            // Explorer restarted: it shows its taskbar again and forgets our app bar.
+            // Explorer (re)started: it shows its taskbar again and forgets our app bar, along with any
+            // fullscreen state it had told us about.
             _taskbar.Reassert();
             _appBar?.Release();
+            _fullscreen = false;
+            ApplyShellState();
+        }
+        else if ((uint)msg == WM_DISPLAYCHANGE)
+        {
+            ApplyShellState(); // resolution or monitor layout changed: re-reserve the new bottom edge
+        }
+        else if ((uint)msg == WM_ENDSESSION && wParam == IntPtr.Zero && _vm.Settings.ReplaceTaskbar)
+        {
+            // Sign-out was cancelled after SessionEnding gave the taskbar back: take it over again.
+            _taskbar.Activate();
             ApplyShellState();
         }
         return IntPtr.Zero;
@@ -104,6 +119,10 @@ public partial class DockWindow
     {
         bool visible = _autoHide.Update(_shellClock.Elapsed, _pointerAtEdge, _pointerOverDock, _menuOpen, _fullscreen);
 
+        // The edge strip is catchable whenever auto-hide is on (also while shown, so a pointer resting
+        // below the plate keeps the dock up), but never over a fullscreen app.
+        RevealStrip.Background = _autoHide.Enabled && !_fullscreen ? RevealStripBrush : null;
+
         _autoHideTimer.Stop();
         if (_autoHide.NextDeadline is TimeSpan deadline)
         {
@@ -115,8 +134,7 @@ public partial class DockWindow
         if (_shownState == visible) return;
         _shownState = visible;
 
-        // Slide the dock below the screen edge; the strip is only catchable while the dock is away.
-        RevealStrip.Background = visible || _fullscreen ? null : RevealStripBrush;
+        // Slide the dock below the screen edge.
         double offset = visible ? 0 : DockArea.ActualHeight + 12;
         DockSlide.BeginAnimation(TranslateTransform.YProperty,
             new DoubleAnimation(offset, SlideDuration) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
@@ -140,9 +158,15 @@ public partial class DockWindow
 
     private void OnReplaceTaskbarClick(object sender, RoutedEventArgs e)
     {
-        _vm.UpdateSettings(_vm.Settings with { ReplaceTaskbar = ReplaceTaskbarItem.IsChecked });
-        if (_vm.Settings.ReplaceTaskbar) _taskbar.Activate();
-        else _taskbar.Deactivate();
+        bool replace = ReplaceTaskbarItem.IsChecked;
+        if (replace && !_taskbar.Activate())
+        {
+            replace = false; // no watchdog, no takeover: the taskbar stays and the setting says so
+            MessageBox.Show("MacDock couldn't start its safety watchdog, so it left the Windows taskbar in place.",
+                "MacDock", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        else if (!replace) _taskbar.Deactivate();
+        _vm.UpdateSettings(_vm.Settings with { ReplaceTaskbar = replace });
         ApplyShellState();
     }
 

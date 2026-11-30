@@ -15,11 +15,12 @@
     <!-- Fully transparent pixels of a layered window are click-through, so only the plate and
          icons catch the mouse; the headroom above them never blocks the apps underneath. -->
     <Grid x:Name="Root">
-        <!-- Auto-hide: a 2-DIP strip along the bottom edge, hit-testable (alpha 1) only while the dock is
-             hidden, so touching the screen edge brings the dock back. -->
+        <!-- Auto-hide: a strip along the bottom edge, hit-testable (alpha 1) whenever auto-hide is on, so
+             touching the screen edge brings the dock back and a pointer resting below the plate keeps it up.
+             It is as tall as the dock's bottom margin and sits under the dock, so it never blocks the icons. -->
         <Border x:Name="RevealStrip"
                 VerticalAlignment="Bottom"
-                Height="2"
+                Height="8"
                 Background="{x:Null}"
                 MouseEnter="OnRevealStripEnter"
                 MouseLeave="OnRevealStripLeave" />

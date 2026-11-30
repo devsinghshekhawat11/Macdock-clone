@@ -61,7 +61,7 @@ public partial class DockWindow : Window
     protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
     {
         base.OnDpiChanged(oldDpi, newDpi); // WPF moves the window to Windows' suggested rect…
-        PlaceOnScreen();                  // …then we re-pin it to the bottom-center at the new DPI.
+        ApplyShellState();                // …then we re-reserve the edge and re-pin the dock at the new DPI.
     }
 
     /// <summary>

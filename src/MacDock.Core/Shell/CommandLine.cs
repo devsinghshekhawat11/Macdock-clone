@@ -10,6 +10,12 @@ public enum LaunchMode
 
     /// <summary><c>--watchdog &lt;pid&gt;</c>: wait for the dock process to exit, then restore the taskbar.</summary>
     Watchdog,
+
+    /// <summary>
+    /// <c>--spawn-watchdog &lt;pid&gt;</c>: start the watchdog and exit at once, so the watchdog isn't a child of
+    /// the dock (Task Manager's "End task" on the dock's process tree must not take the watchdog with it).
+    /// </summary>
+    SpawnWatchdog,
 }
 
 public sealed record CommandLine(LaunchMode Mode, int? WatchdogParentPid = null)
@@ -18,8 +24,11 @@ public sealed record CommandLine(LaunchMode Mode, int? WatchdogParentPid = null)
     public static CommandLine Parse(IReadOnlyList<string> args)
     {
         if (args.Count >= 1 && args[0] == "--restore") return new(LaunchMode.Restore);
-        if (args.Count >= 2 && args[0] == "--watchdog" && int.TryParse(args[1], out int pid) && pid > 0)
-            return new(LaunchMode.Watchdog, pid);
+        if (args.Count >= 2 && int.TryParse(args[1], out int pid) && pid > 0)
+        {
+            if (args[0] == "--watchdog") return new(LaunchMode.Watchdog, pid);
+            if (args[0] == "--spawn-watchdog") return new(LaunchMode.SpawnWatchdog, pid);
+        }
         return new(LaunchMode.Normal);
     }
 }
