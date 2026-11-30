@@ -145,4 +145,18 @@ public sealed class JsonConfigStoreTests : IDisposable
 
         Assert.Equal(DockConfig.Default.Pins, config.Pins);
     }
+
+    [Fact]
+    public void NewShellSettings_DefaultAndRoundTrip()
+    {
+        var defaults = LoadFrom("""{ "Settings": { } }""").Settings;
+        Assert.True(defaults.ReplaceTaskbar);
+        Assert.False(defaults.StartAtLogin);
+
+        var store = new JsonConfigStore(ConfigPath);
+        store.Save(DockConfig.Default with { Settings = new DockSettings(ReplaceTaskbar: false, StartAtLogin: true) });
+        var loaded = store.Load().Settings;
+        Assert.False(loaded.ReplaceTaskbar);
+        Assert.True(loaded.StartAtLogin);
+    }
 }
