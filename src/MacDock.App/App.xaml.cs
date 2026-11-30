@@ -41,6 +41,11 @@ public partial class App : Application
             return;
         }
 
+        // WPF animations tick at 60 fps unless told otherwise; match the display (e.g. 165 Hz).
+        System.Windows.Media.Animation.Timeline.DesiredFrameRateProperty.OverrideMetadata(
+            typeof(System.Windows.Media.Animation.Timeline),
+            new FrameworkPropertyMetadata { DefaultValue = (int?)Display.PrimaryRefreshRate() });
+
         var builder = Host.CreateApplicationBuilder(e.Args);
         builder.Services.AddSingleton<IConfigStore>(_ => new JsonConfigStore(JsonConfigStore.DefaultPath));
         builder.Services.AddSingleton<IAppLauncher, ShellAppLauncher>();

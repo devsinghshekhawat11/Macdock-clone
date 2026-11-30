@@ -152,11 +152,13 @@ public sealed class JsonConfigStoreTests : IDisposable
         var defaults = LoadFrom("""{ "Settings": { } }""").Settings;
         Assert.True(defaults.ReplaceTaskbar);
         Assert.False(defaults.StartAtLogin);
+        Assert.False(defaults.ReserveSpace); // windows extend under the dock by default
 
         var store = new JsonConfigStore(ConfigPath);
-        store.Save(DockConfig.Default with { Settings = new DockSettings(ReplaceTaskbar: false, StartAtLogin: true) });
+        store.Save(DockConfig.Default with { Settings = new DockSettings(ReplaceTaskbar: false, StartAtLogin: true, ReserveSpace: true) });
         var loaded = store.Load().Settings;
         Assert.False(loaded.ReplaceTaskbar);
         Assert.True(loaded.StartAtLogin);
+        Assert.True(loaded.ReserveSpace);
     }
 }

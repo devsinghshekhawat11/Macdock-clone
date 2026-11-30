@@ -27,6 +27,12 @@ public partial class DockWindow : Window
     private readonly DockViewModel _vm;
     private readonly Stopwatch _clock = new();
     private bool _animating;
+    private TimeSpan _lastRenderingTime;
+
+    // Optional frame-rate readout (MACDOCK_FPS=1): counts distinct rendered frames while animating.
+    private readonly bool _showFps = Environment.GetEnvironmentVariable("MACDOCK_FPS") == "1";
+    private readonly Stopwatch _fpsWindow = new();
+    private int _fpsFrames;
 
     public DockWindow(DockViewModel vm, IIconProvider icons, TaskbarOwnership taskbar)
     {
@@ -107,6 +113,14 @@ public partial class DockWindow : Window
 
     private void OnRendering(object? sender, EventArgs e)
     {
+        // WPF can raise Rendering more than once per frame; only step once per rendered frame.
+        if (e is RenderingEventArgs r)
+        {
+            if (r.RenderingTime == _lastRenderingTime) return;
+            _lastRenderingTime = r.RenderingTime;
+        }
+        if (_showFps) CountFrame();
+
         // Clamp so a long stall (e.g. resume from sleep) doesn't produce one huge jump.
         double dt = Math.Min(_clock.Elapsed.TotalSeconds, 0.1);
         _clock.Restart();
@@ -116,7 +130,20 @@ public partial class DockWindow : Window
             // Idle: unhook so the dock costs ~0% CPU when nothing is moving.
             CompositionTarget.Rendering -= OnRendering;
             _animating = false;
+            _fpsWindow.Reset(); // measure only while animating
+            _fpsFrames = 0;
         }
+    }
+
+    private void CountFrame()
+    {
+        if (!_fpsWindow.IsRunning) _fpsWindow.Start();
+        _fpsFrames++;
+        if (_fpsWindow.Elapsed.TotalSeconds < 0.5) return;
+        FpsText.Visibility = Visibility.Visible;
+        FpsText.Text = $"{_fpsFrames / _fpsWindow.Elapsed.TotalSeconds:0} fps (display {Display.PrimaryRefreshRate()} Hz)";
+        _fpsFrames = 0;
+        _fpsWindow.Restart();
     }
 
     // ---- Drag to reorder pins ---------------------------------------------------------

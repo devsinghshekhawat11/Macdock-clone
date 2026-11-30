@@ -49,7 +49,8 @@ public partial class DockWindow
     {
         // The app bar stays registered even when it reserves nothing: only registered app bars are told
         // about fullscreen apps, which auto-hide needs most.
-        bool reserve = _taskbar.IsActive && !_vm.Settings.AutoHide;
+        // By default windows extend under the dock (it floats on top); reserving the strip is opt-in.
+        bool reserve = _taskbar.IsActive && _vm.Settings.ReserveSpace && !_vm.Settings.AutoHide;
         _appBar?.Reserve(reserve ? PlateHeightPixels() : 0);
 
         PlaceOnScreen();
@@ -145,6 +146,8 @@ public partial class DockWindow
     private void OnPlateMenuOpened(object sender, RoutedEventArgs e)
     {
         AutoHideItem.IsChecked = _vm.Settings.AutoHide;
+        ReserveSpaceItem.IsChecked = _vm.Settings.ReserveSpace;
+        ReserveSpaceItem.IsEnabled = !_vm.Settings.AutoHide;
         ReplaceTaskbarItem.IsChecked = _vm.Settings.ReplaceTaskbar;
         StartAtLoginItem.IsChecked = _vm.Settings.StartAtLogin;
     }
@@ -153,6 +156,12 @@ public partial class DockWindow
     {
         _vm.UpdateSettings(_vm.Settings with { AutoHide = AutoHideItem.IsChecked });
         _autoHide.Enabled = _vm.Settings.AutoHide;
+        ApplyShellState();
+    }
+
+    private void OnReserveSpaceClick(object sender, RoutedEventArgs e)
+    {
+        _vm.UpdateSettings(_vm.Settings with { ReserveSpace = ReserveSpaceItem.IsChecked });
         ApplyShellState();
     }
 

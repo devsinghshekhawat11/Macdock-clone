@@ -7,8 +7,8 @@ namespace MacDock.Core.Dock;
 /// </summary>
 public static class Smoothing
 {
-    /// <param name="speed">Higher is snappier. 18 ≈ 90% of the way in ~130 ms.</param>
-    public static double Step(double current, double target, double dtSeconds, double speed = 18)
+    /// <param name="speed">Higher is snappier. 30 ≈ 90% of the way in ~77 ms, close enough to feel attached to the pointer.</param>
+    public static double Step(double current, double target, double dtSeconds, double speed = 30)
         => current + (target - current) * (1 - Math.Exp(-speed * dtSeconds));
 
     public static bool IsSettled(double current, double target, double epsilon = 0.001)
