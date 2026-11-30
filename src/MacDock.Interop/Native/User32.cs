@@ -13,6 +13,8 @@ internal static class User32
     public const long WS_EX_APPWINDOW = 0x00040000;
     public const long WS_EX_NOACTIVATE = 0x08000000;
     public const uint GW_OWNER = 4;
+    public const int SW_HIDE = 0;
+    public const int SW_SHOWNA = 8;
     public const int SW_RESTORE = 9;
     public const int SW_MINIMIZE = 6;
     public const uint WM_CLOSE = 0x0010;
@@ -66,6 +68,15 @@ internal static class User32
 
     [DllImport("user32.dll")]
     public static extern IntPtr GetShellWindow();
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern IntPtr FindWindow(string? className, string? windowName);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern int GetClassName(IntPtr hwnd, StringBuilder className, int maxCount);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern uint RegisterWindowMessage(string message);
 
     [DllImport("user32.dll")]
     public static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);

@@ -13,14 +13,19 @@ public static class MonitorInfo
     private const uint MONITOR_DEFAULTTOPRIMARY = 1;
 
     /// <summary>Primary monitor work area (screen minus taskbar/app bars) in physical pixels.</summary>
-    public static Rect PrimaryWorkAreaPixels()
+    public static Rect PrimaryWorkAreaPixels() => Query(work: true);
+
+    /// <summary>Whole primary monitor in physical pixels.</summary>
+    public static Rect PrimaryMonitorPixels() => Query(work: false);
+
+    private static Rect Query(bool work)
     {
         IntPtr monitor = MonitorFromPoint(new POINT(0, 0), MONITOR_DEFAULTTOPRIMARY);
         var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
         if (!GetMonitorInfo(monitor, ref info))
             return new Rect(0, 0, SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight);
-        var w = info.rcWork;
-        return new Rect(w.Left, w.Top, w.Right - w.Left, w.Bottom - w.Top);
+        var r = work ? info.rcWork : info.rcMonitor;
+        return new Rect(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top);
     }
 
     [StructLayout(LayoutKind.Sequential)]
